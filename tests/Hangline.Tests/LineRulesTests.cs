@@ -1,4 +1,6 @@
+using System.IO;
 using Hangline.Core;
+using Hangline.Watchers;
 using Xunit;
 
 namespace Hangline.Tests;
@@ -7,6 +9,39 @@ public class LineRulesTests
 {
     private static PeggedItem Item(string path, bool falling = false) =>
         new() { Path = path, IsFalling = falling };
+
+    [Fact]
+    public async Task A_failed_folder_callback_is_retried_in_a_later_scan()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "HanglineTests-" + Guid.NewGuid());
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string path = Path.Combine(folder, "capture.png");
+
+            var retried = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            int calls = 0;
+            using (var watcher = new FolderWatcher(folder, anyImage: true))
+            {
+                watcher.NewFile += _ =>
+                {
+                    int count = Interlocked.Increment(ref calls);
+                    if (count >= 2) retried.TrySetResult(true);
+                    return count >= 2;
+                };
+
+                watcher.Start();
+                File.WriteAllBytes(path, [1]);
+                await retried.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            }
+
+            Assert.Equal(2, calls);
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
 
     [Fact]
     public void The_same_file_twice_is_one_photo()

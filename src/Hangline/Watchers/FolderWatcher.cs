@@ -26,7 +26,10 @@ public sealed class FolderWatcher : IDisposable
     private readonly DateTime _launched = DateTime.Now;
     private bool _primed;
 
-    public event Action<string>? NewFile;
+    /// The callback returns true once the file was handled. A false result leaves
+    /// the path out of the known set so a later scan can retry a file that was
+    /// still being written or could not yet be decoded.
+    public event Func<string, bool>? NewFile;
     public event Action? Vanished;
 
     public FolderWatcher(string folder, bool anyImage = false, bool acceptsRecordings = false)
@@ -81,31 +84,53 @@ public sealed class FolderWatcher : IDisposable
             {
                 // Whatever was already there is scenery, not a new capture —
                 // except files made since Hangline started, which the watcher
-                // may have missed while it was coming up.
+                // may have missed while it was coming up. A failed callback is
+                // deliberately not remembered: the next scan gets another try.
+                bool retry = false;
                 foreach ((string path, DateTime created) in found)
                 {
+                    if (created >= _launched)
+                    {
+                        if (NewFile?.Invoke(path) == false)
+                        {
+                            retry = true;
+                            continue;
+                        }
+                    }
                     _known.Add(path);
-                    if (created >= _launched) NewFile?.Invoke(path);
                 }
                 _primed = true;
+                if (retry) _debounce.Trigger();
             }
             else
             {
                 bool missing = false;
+                bool retry = false;
+                var current = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach ((string path, _) in found)
                 {
-                    if (_known.Contains(path)) continue;
-                    _known.Add(path);
-                    NewFile?.Invoke(path);
+                    if (_known.Contains(path))
+                    {
+                        current.Add(path);
+                        continue;
+                    }
+
+                    if (NewFile?.Invoke(path) == false)
+                    {
+                        retry = true;
+                        continue;
+                    }
+                    current.Add(path);
                 }
                 foreach (string path in _known)
                 {
-                    if (!found.Exists(f => FileKind.SamePath(f.Path, path))) { missing = true; break; }
+                    if (!current.Contains(path)) { missing = true; break; }
                 }
                 if (missing) Vanished?.Invoke();
 
                 _known.Clear();
-                foreach ((string path, _) in found) _known.Add(path);
+                foreach (string path in current) _known.Add(path);
+                if (retry) _debounce.Trigger();
             }
         }
         catch (Exception ex)

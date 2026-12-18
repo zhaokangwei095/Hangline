@@ -12,6 +12,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="This image format cannot be saved here." xml:space="preserve">
+    <value>这种图片格式不能在这里保存标注。</value>
+  </data>
   <data name="Show line" xml:space="preserve">
     <value>把绳子放下来</value>
   </data>

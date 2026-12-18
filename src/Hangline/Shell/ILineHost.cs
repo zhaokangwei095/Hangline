@@ -11,6 +11,8 @@ public interface ILineHost
     void Toggle();
     void TakeEverythingDown();
 
-    /// Called after a menu change that moves or redraws cards.
-    void ApplyLayoutChanges();
+    /// Called after a menu change that moves or redraws cards. Trimming is
+    /// reserved for an explicit reduction of the keep-on-line limit; resizing
+    /// photos must not delete files merely because fewer fit on screen.
+    void ApplyLayoutChanges(bool trimOverCapacity = false);
 }

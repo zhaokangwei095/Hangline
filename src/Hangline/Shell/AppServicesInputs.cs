@@ -50,8 +50,30 @@ public sealed partial class AppServices
         Watchers = new WatchManager(this);
     }
 
-    /// A watched folder reported a new file, on a thread pool thread.
-    public void OnWatchedFileAppeared(string path) => OnUi(() => HangFile(path));
+    /// Returns true once the file was handled. Watchers use the result to keep a
+    /// file out of their known set when it was still incomplete and the model
+    /// could not decode it yet.
+    public bool OnWatchedFileAppeared(string path)
+    {
+        Dispatcher dispatcher = Application.Current.Dispatcher;
+        bool Handle()
+        {
+            // Both the duplicate check and the hang mutate/read the UI-owned
+            // model, so keep them on the dispatcher as one decision.
+            return Model.FindByPath(path) is not null || HangFile(path) is not null;
+        }
+
+        try
+        {
+            if (dispatcher.CheckAccess()) return Handle();
+            return dispatcher.Invoke(Handle);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"watch dispatch failed {path}: {ex.Message}");
+            return false;
+        }
+    }
 
     public void OnWatchedFolderChanged() => OnUi(() => Model.Prune());
 

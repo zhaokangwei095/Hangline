@@ -176,6 +176,20 @@ public class RevealTests
     }
 
     [Fact]
+    public void The_toggle_shortcut_reverses_a_manual_reveal()
+    {
+        var reveal = new Input.RevealController();
+        var states = new List<bool>();
+        reveal.Apply = states.Add;
+
+        reveal.Toggle();
+        reveal.Toggle();
+
+        Assert.Equal(new[] { true, false }, states);
+        Assert.False(reveal.Wanted);
+    }
+
+    [Fact]
     public void A_held_line_stays_down_and_returns_to_normal_rules_when_released()
     {
         var reveal = new Input.RevealController();

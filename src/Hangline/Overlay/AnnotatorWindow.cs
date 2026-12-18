@@ -345,7 +345,14 @@ public sealed class AnnotatorWindow : Window
             bitmap.Render(visual);
             bitmap.Freeze();
 
-            var encoder = new PngBitmapEncoder();
+            var encoder = EncoderFor(Path);
+            if (encoder is null)
+            {
+                MessageBox.Show(this, Localization.T("This image format cannot be saved here."),
+                    Title, MessageBoxButton.OK, MessageBoxImage.Information);
+                Log.Write($"annotate save skipped: unsupported format {System.IO.Path.GetExtension(Path)}");
+                return;
+            }
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var ms = new MemoryStream();
             encoder.Save(ms);
@@ -359,6 +366,16 @@ public sealed class AnnotatorWindow : Window
             Log.Error("annotate save", ex);
         }
     }
+
+    private static BitmapEncoder? EncoderFor(string path) =>
+        System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".png" => new PngBitmapEncoder(),
+            ".jpg" or ".jpeg" => new JpegBitmapEncoder { QualityLevel = 95 },
+            ".bmp" => new BmpBitmapEncoder(),
+            ".tif" or ".tiff" => new TiffBitmapEncoder(),
+            _ => null,
+        };
 
     private static BitmapSource Load(string path)
     {

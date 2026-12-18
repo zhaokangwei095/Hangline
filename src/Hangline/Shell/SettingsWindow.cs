@@ -214,6 +214,7 @@ public sealed class SettingsWindow : Window
     private static FrameworkElement Radio(string group, string[] labels, int[] values, int current, Action<int> onChoose)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        int selected = current;
         for (int i = 0; i < labels.Length; i++)
         {
             int value = values[i];
@@ -224,7 +225,12 @@ public sealed class SettingsWindow : Window
                 IsChecked = value == current,
                 Margin = new Thickness(0, 0, 12, 0),
             };
-            radio.Checked += (_, _) => { if (value != current) onChoose(value); };
+            radio.Checked += (_, _) =>
+            {
+                if (value == selected) return;
+                selected = value;
+                onChoose(value);
+            };
             panel.Children.Add(radio);
         }
         return panel;

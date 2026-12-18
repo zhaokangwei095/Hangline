@@ -241,11 +241,11 @@ public sealed class LineWindow : Window, ILineHost
         StartFrames();
     }
 
-    public void ApplyLayoutChanges()
+    public void ApplyLayoutChanges(bool trimOverCapacity = false)
     {
         _model.ReloadThumbnails();
         Place(_monitor.Handle == IntPtr.Zero ? MonitorAt(Dpi.CursorPhysical()) : _monitor);
-        _model.TrimOverCapacity();
+        if (trimOverCapacity) _model.TrimOverCapacity();
     }
 
     // MARK: - placement
@@ -373,7 +373,14 @@ public sealed class LineWindow : Window, ILineHost
         FollowCursor(cursorPhysical);
 
         RectD window = WindowRectPhysical();
-        bool inBand = cursorPhysical.Y <= _monitor.Bounds.Y + RevealController.BandDepth
+        // With vertically stacked monitors, a pointer on the upper monitor can
+        // have a Y coordinate above the lower monitor's top edge. The Y-only
+        // test would then mistake that pointer for a dwell on this line and
+        // keep the lower line open forever. The band belongs to one monitor.
+        MonitorInfo? cursorMonitor = Dpi.MonitorAt(cursorPhysical);
+        bool onCurrentScreen = cursorMonitor is { } current && current.Handle == _monitor.Handle;
+        bool inBand = onCurrentScreen
+                      && cursorPhysical.Y <= _monitor.Bounds.Y + RevealController.BandDepth
                       && cursorPhysical.X >= window.Left && cursorPhysical.X < window.Right;
         bool inside = window.Contains(cursorPhysical);
 

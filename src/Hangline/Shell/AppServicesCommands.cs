@@ -78,7 +78,10 @@ public sealed partial class AppServices
         Settings.KeepOnLine = n;
         Model.KeepOnLine = Settings.KeepChoice;
         Save();
-        Line?.ApplyLayoutChanges();
+        // Reducing this explicit user limit is the one operation that is
+        // allowed to discard over-capacity items. A photo-size change only
+        // changes how cards are laid out and must not trash source files.
+        Line?.ApplyLayoutChanges(trimOverCapacity: true);
         Tray.RebuildMenu();
     }
 

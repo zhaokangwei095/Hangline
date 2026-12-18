@@ -81,8 +81,10 @@ public static class Trimmer
                 return false;
             }
 
-            File.Delete(path);
-            File.Move(temp, path);
+            // Replace in one filesystem operation. Deleting the source first can
+            // permanently lose a recording if the second move is refused (for
+            // example because another process still has the file open).
+            File.Replace(temp, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
             return true;
         }
         catch (Exception ex)
