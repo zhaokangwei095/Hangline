@@ -35,12 +35,12 @@ final class PhotoStoreTests: XCTestCase {
         try Data([4, 5, 6]).write(to: source)
         let dataRoot = root.appendingPathComponent("data", isDirectory: true)
 
-        let original = try XCTUnwrap(PhotoStore(root: dataRoot).add(source))
+        let original = try XCTUnwrap(PhotoStore(root: dataRoot).add(source, now: Date(timeIntervalSince1970: 42)))
         let restored = try XCTUnwrap(PhotoStore(root: dataRoot).items.first)
         XCTAssertEqual(restored.id, original.id)
         XCTAssertEqual(restored.kind, original.kind)
         XCTAssertEqual(restored.path, original.path)
         XCTAssertEqual(restored.isPinned, original.isPinned)
-        XCTAssertEqual(restored.addedAt.timeIntervalSince1970, original.addedAt.timeIntervalSince1970, accuracy: 0.001)
+        XCTAssertEqual(restored.addedAt.timeIntervalSince1970, original.addedAt.timeIntervalSince1970)
     }
 }
