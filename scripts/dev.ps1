@@ -10,7 +10,7 @@
 param([string[]] $Extra = @())
 
 $root = Split-Path -Parent $PSScriptRoot
-$proj = Join-Path $root 'src/Hangline/Hangline.csproj'
+$proj = Join-Path $root 'windows/Hangline/Hangline.csproj'
 
 # The SDK was installed per-user, so a shell that started before that has no
 # PATH entry for it. Find it rather than assume.
@@ -27,7 +27,7 @@ if (-not $dotnet) { Write-Error 'dotnet SDK not found; run scripts/install-sdk.p
 & $dotnet build $proj -v q --nologo
 if ($LASTEXITCODE -ne 0) { Write-Error "build failed ($LASTEXITCODE)"; exit $LASTEXITCODE }
 
-$exe = Join-Path $root 'src/Hangline/bin/Debug/net8.0-windows10.0.19041.0/Hangline.exe'
+$exe = Join-Path $root 'windows/Hangline/bin/Debug/net8.0-windows10.0.19041.0/Hangline.exe'
 if ($Extra.Count -gt 0) { Start-Process $exe -ArgumentList $Extra }
 else { Start-Process $exe }
 Write-Output "started $exe"

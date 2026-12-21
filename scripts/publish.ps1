@@ -16,7 +16,7 @@
 param([switch] $SingleFile)
 
 $root = Split-Path -Parent $PSScriptRoot
-$proj = Join-Path $root 'src/Hangline/Hangline.csproj'
+$proj = Join-Path $root 'windows/Hangline/Hangline.csproj'
 
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet) {

@@ -14,7 +14,7 @@ param(
 )
 
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root 'src/Hangline/bin/Debug/net8.0-windows10.0.19041.0/Hangline.exe'
+$exe = Join-Path $root 'windows/Hangline/bin/Debug/net8.0-windows10.0.19041.0/Hangline.exe'
 if (-not (Test-Path $exe)) { Write-Error "no dev build at $exe — run scripts/dev.ps1 first"; exit 1 }
 
 if (-not $Image) {

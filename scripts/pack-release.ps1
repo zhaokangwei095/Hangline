@@ -18,7 +18,7 @@ param(
     [string] $Out = (Split-Path -Parent $PSScriptRoot)
 )
 
-$proj = Join-Path $Out 'src/Hangline/Hangline.csproj'
+$proj = Join-Path $Out 'windows/Hangline/Hangline.csproj'
 if (-not $Version) {
     $m = Select-String -Path $proj -Pattern '<Version>(.*?)</Version>'
     if (-not $m) { Write-Error "no <Version> in $proj"; exit 1 }

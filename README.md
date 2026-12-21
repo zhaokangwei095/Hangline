@@ -9,6 +9,14 @@
 
 下表列的是 Windows 版操作。
 
+## 仓库结构
+
+- `windows/Hangline/`：Windows 原生应用（WPF / .NET 8）。
+- `macos/`：macOS 原生应用（SwiftPM / AppKit）。
+- `docs/`：使用指南、平台差异和发行说明。
+- `scripts/`：仓库级开发与发布脚本；macOS 专属打包脚本在 `macos/scripts/`。
+- `tools/`：Windows 辅助工具。
+
 ## 怎么用
 
 截一张图，它就挂上绳了。
