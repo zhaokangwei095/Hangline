@@ -2,13 +2,12 @@
 
 把每张截图挂到屏幕顶上的一根绳子上。
 
-移植自 macOS 应用 [Tendedero](https://github.com/alejandrobujan/tendedero)（MIT，
-但名称与图标不在授权范围内，所以这里是另一套名字和一枚代码绘制的衣夹）。
-Windows 版，免安装：整个文件夹拷到任何一台 Windows 10 / 11 上，双击
-`Hangline.exe` 就能用，不需要装 .NET 运行库。
+移植自 macOS 应用 [Tendedero](https://github.com/alejandrobujan/tendedero)（[MIT 声明](THIRD-PARTY-NOTICES.txt)，不含原应用名称与图标）。
 
-完整说明见 **[docs/guide.md](docs/guide.md)**（第一次启动、每个手势、托盘每一项
-设置、文件存放位置、常见问题、卸载）。下面是最常用的一张表。
+- **Windows 10 / 11**：解压便携版后双击 `Hangline.exe`，不需要另装 .NET 运行库。功能与设置见 [Windows 使用指南](docs/guide.md)。
+- **macOS 13+**：同一仓库的原生菜单栏应用，按 Windows 版对齐截图和卡片操作。构建方法和平台差异见 [macOS 说明](macos/README.md)。
+
+下表列的是 Windows 版操作。
 
 ## 怎么用
 
@@ -25,7 +24,7 @@ Windows 版，免安装：整个文件夹拷到任何一台 Windows 10 / 11 上�
 | 拖到别的文件夹 | 移动过去，卡片从绳上取下 |
 | 拖到回收站 | 删除 |
 | 拖到别的程序里 | 送一份副本，原图仍挂在绳上 |
-| 点左上角的 ✕ | 自己收件夹里的图 → 回收站；别处的图 → 只是从绳上取下 |
+| 点左上角的 ✕ | 取下卡片，保留原文件；可从托盘菜单撤销 |
 | 滚轮 | 图多了以后横向平移 |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> | 显示 / 隐藏绳子 |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> | 截一块区域 |
@@ -45,7 +44,7 @@ scripts/install-sdk.ps1   # 装 .NET 8 SDK 到用户目录，不需要管理员
 scripts/dev.ps1           # 编译并启动
 scripts/publish.ps1       # 产出 publish\Hangline\ 便携目录
 scripts/publish.ps1 -SingleFile   # 单文件变体，见下表
-dotnet test               # 123 个单元测试
+dotnet test               # 运行 Windows 测试
 ```
 
 两种交付形态都实测过（这台机器，冷启动到绳子窗口出现，含 0.5 秒轮询粒度）：

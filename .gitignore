@@ -11,3 +11,8 @@ _ref_tendedero/
 
 # 视觉伴侣原型的临时目录
 .superpowers/
+
+**/bin/
+**/obj/
+**/macos/.build/
+**/macos/dist/
