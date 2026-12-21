@@ -79,11 +79,7 @@ public sealed class RevealController
         Want(false);
     }
 
-    public void Toggle()
-    {
-        _manual = !Wanted;
-        Apply(_manual);
-    }
+    public void Toggle() => Force(!Wanted);
 
     /// A new capture: show the line briefly, whatever else is going on.
     public void Peek(double now)
