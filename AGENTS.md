@@ -4,13 +4,11 @@ Windows port of the macOS app Tendedero: screenshots hang on a clothesline at th
 top of the screen. Upstream source is cloned at `_ref_tendedero/` (read-only
 reference — never edit it, never commit it).
 
-## Layer rules (these make the thing testable)
+## Layer rules
 
 - `Core/` may only use `double`, `Guid`, `string`, `List<T>` and its own
   `Pt`/`SizeD`/`RectD`. **No WPF, no WinForms, no Win32 types.** Geometry,
-  spring math, line rules, file naming and debouncing are all unit-testable
-  without an STA thread. If a Core file needs `System.Windows`, it belongs in
-  another folder.
+  spring math, line rules, file naming and debouncing belong here. If a Core file needs `System.Windows`, it belongs in another folder.
 - `System.Drawing` is allowed in exactly three files — `Interop/Gdi.cs`,
   `Interop/ShellThumb.cs`, `Shell/IconGen.cs` — because the tray needs a GDI
   `Icon`, a screen grab needs GDI, and the shell hands back an `HBITMAP`.
@@ -37,24 +35,7 @@ either: the tray icon is drawn in code (`Shell/IconGen.cs`).
 ```powershell
 scripts/dev.ps1        # run from source
 scripts/publish.ps1    # portable folder in publish/
-dotnet test
 ```
 
 The .NET 8 SDK lives at `%LOCALAPPDATA%\Microsoft\dotnet` (installed per-user,
 already on PATH).
-
-## Verifying the overlay without a human
-
-Command-line switches, parsed in `Shell/Debug.cs` (dev-only):
-
-- `pin` — force the line down and never retract it
-- `hang <path>` — hang a file from the command line
-- `take-down <秒>` — fire "take everything down" after N seconds, so the
-  reveal-then-fall cascade can be screenshotted without a hand on the tray
-- `settings [页]` — open the settings window (page 0 or 1) to lay it out
-- `cursor <x>,<y>` — move the real cursor (this hijacks the user's mouse; say so before using it)
-
-`scripts/shot.ps1` captures the screen to a PNG so the result can be inspected.
-Window state (is the line down, is the fall overlay up) is cheaper and more
-reliable than pixels: `scripts/winrect.ps1` lists every Hangline window with
-`vis=` and its rect.

@@ -3,8 +3,8 @@ namespace Hangline.Core;
 /// <summary>
 /// The rules of the line, with no IO and no UI: what is already hanging, what
 /// falls off a full line, which files vanished, how far the line may scroll.
-/// Callers apply the effects (animations, trash, sounds), which keeps all of
-/// this unit-testable.
+/// Callers apply the effects (animations, trash, sounds), keeping decisions
+/// separate from UI and file operations.
 /// </summary>
 public static class LineRules
 {

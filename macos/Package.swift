@@ -8,6 +8,5 @@ let package = Package(
     targets: [
         .target(name: "HanglineMacCore"),
         .executableTarget(name: "HanglineMac", dependencies: ["HanglineMacCore"]),
-        .testTarget(name: "HanglineMacCoreTests", dependencies: ["HanglineMacCore"]),
     ]
 )

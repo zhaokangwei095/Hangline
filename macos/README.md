@@ -48,15 +48,4 @@ dist/HanglineMac-macOS.zip
 - 当前先显示主屏右上角，不跟随多屏切换；
 - 截图文件依赖系统先落盘，监听器会在扩展属性稍后写入时重试；
 - 卡片数量上限为 8 张；仅有固定卡片时会优先保留新到卡片，暂存卡片返回原位后可能超过上限；
-- 本机剪贴板副本不会随取下卡片自动删除，需自行从 Hangline 剪贴板文件夹清理；
-- 当前机器只有 Command Line Tools，缺少 XCTest 模块，`swift test` 无法执行。可用纯 Swift runner 验证核心规则（不包含 `PhotoStoreTests` 的 XCTest 用例）：
-
-  ```bash
-  mkdir -p .build/standalone
-  swiftc -module-cache-path .build/standalone/cache -D HANG_LINE_STANDALONE \
-    Sources/HanglineMacCore/*.swift Tests/HanglineMacCoreTests/ParityChecks.swift \
-    -o .build/standalone/parity-checks
-  .build/standalone/parity-checks
-  ```
-
-  runner 覆盖暂存顺序与重启、撤销边界、容量、命中区域、滚动、悬停时长及剪贴板分类和复制规则；当前验证结果为 10/10。完整 XCTest 套件需在提供 XCTest 的 Xcode 环境运行。
+- 本机剪贴板副本不会随取下卡片自动删除，需自行从 Hangline 剪贴板文件夹清理。

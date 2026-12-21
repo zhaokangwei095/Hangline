@@ -5,7 +5,7 @@ namespace Hangline.Shell;
 
 /// <summary>
 /// Everything the tray menu can ask for, in one place, so the menu builder stays
-/// declarative and the actions stay testable by hand.
+/// declarative and actions stay in one place.
 /// </summary>
 public sealed partial class AppServices
 {

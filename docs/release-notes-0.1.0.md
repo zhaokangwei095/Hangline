@@ -60,7 +60,6 @@ scripts/dev.ps1                                # 编译并启动
 scripts/publish.ps1                            # 产出 publish\Hangline\ 便携目录
 scripts/publish.ps1 -SingleFile                # 单文件变体
 scripts/pack-release.ps1                       # 打出上面这两个发布产物
-dotnet test                                    # 114 个单元测试
 ```
 
 ### 校验和

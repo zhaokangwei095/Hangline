@@ -1,7 +1,7 @@
 namespace Hangline.Core;
 
 /// <summary>Double-precision point/rect sizes. The Core layer never touches
-/// WPF or Win32 geometry types so its math stays unit-testable.</summary>
+/// WPF or Win32 geometry types, keeping the Core layer platform-independent.</summary>
 public readonly record struct Pt(double X, double Y)
 {
     public static readonly Pt Zero = new(0, 0);
