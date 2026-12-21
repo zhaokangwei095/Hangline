@@ -16,37 +16,43 @@ namespace Hangline.Line;
 /// </summary>
 public static class Actions
 {
-    /// A screenshot is copied as both pixels and a file, because some apps want
-    /// to paste an image and some want to paste an attachment.
-    public static bool Copy(PeggedItem item)
+    public static bool Copy(PeggedItem item) => Copy([item]);
+
+    public static bool Copy(IReadOnlyList<PeggedItem> items)
     {
+        if (items.Count == 0) return false;
         try
         {
-            // WPF's clipboard understands BitmapSource for DataFormats.Bitmap;
-            // WinForms' does not, and silently puts nothing there.
-            var data = new System.Windows.DataObject();
-            if (!item.IsRecording)
+            var data = DragData(items);
+            if (items.Count == 1 && !items[0].IsRecording && !items[0].IsTextCard && !items[0].IsLinkCard)
             {
-                BitmapSource image = Decode(item.Path);
-                // WPF turns a BitmapSource on the clipboard into the DIB that
-                // paint programs and Office both paste as an image.
+                BitmapSource image = Decode(items[0].Path);
                 data.SetData(DataFormats.Bitmap, image);
             }
-            data.SetData(DataFormats.FileDrop, new[] { item.Path });
-
+            data.SetData(Watchers.ClipboardWatcher.SelfCopyFormat, "Hangline");
             System.Windows.Clipboard.SetDataObject(data, true);
             return true;
         }
         catch (Exception ex)
         {
-            // The clipboard is frequently held by another process; a failed copy
-            // should be quiet, not a dialog.
             Log.Write($"copy: {ex.Message}");
             return false;
         }
     }
 
-    public static void Open(PeggedItem item) => Start(item.Path, null);
+    public static DataObject DragData(IReadOnlyList<PeggedItem> items)
+    {
+        var data = new DataObject();
+        string[] paths = items.Select(i => i.Path).ToArray();
+        data.SetData(DataFormats.FileDrop, paths);
+        string[] text = items.Where(i => i.IsTextCard).Select(i => i.TextContent ?? File.ReadAllText(i.Path)).ToArray();
+        string[] links = items.Where(i => i.IsLinkCard).Select(i => i.LinkTarget ?? "").Where(s => s.Length > 0).ToArray();
+        string payload = string.Join(Environment.NewLine + Environment.NewLine, text.Concat(links));
+        if (payload.Length > 0) data.SetData(DataFormats.UnicodeText, payload);
+        return data;
+    }
+
+    public static void Open(PeggedItem item) => Start(item.IsLinkCard ? item.LinkTarget ?? item.Path : item.Path, null);
 
     public static void Reveal(PeggedItem item) =>
         Start("explorer.exe", $"/select,\"{item.Path}\"");

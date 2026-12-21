@@ -102,6 +102,12 @@ public sealed class PreviewHost : Window
 
         try
         {
+            if (item.IsTextCard || item.IsLinkCard)
+            {
+                _image.Source = null;
+                _caption.Text = item.IsLinkCard ? item.LinkTarget ?? item.TextContent : item.TextContent;
+                return;
+            }
             _image.Source = Load(item.Path);
         }
         catch (Exception ex)

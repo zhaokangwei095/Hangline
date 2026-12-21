@@ -41,6 +41,16 @@ public class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void Saving_existing_settings_preserves_pinned_card_paths()
+    {
+        var store = new SettingsStore(_dir);
+        File.WriteAllText(store.FilePath, """{"pegged":["a.png","b.png"],"pinnedPegged":["a.png"]}""");
+        store.Save(store.Load());
+        using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(store.FilePath));
+        Assert.Equal("a.png", Assert.Single(saved.RootElement.GetProperty("pinnedPegged").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public void Capture_shortcuts_round_trip_and_a_file_without_them_still_loads()
     {
         var store = new SettingsStore(_dir);

@@ -27,6 +27,11 @@
   <data name="Take everything down" xml:space="preserve">
     <value>全部取下</value>
   </data>
+  <data name="Undo take down" xml:space="preserve"><value>撤销取下</value></data>
+  <data name="Pin card" xml:space="preserve"><value>固定卡片</value></data>
+  <data name="Unpin card" xml:space="preserve"><value>取消固定</value></data>
+  <data name="Keep on top" xml:space="preserve"><value>置前查看</value></data>
+  <data name="Return to line" xml:space="preserve"><value>放回绳上</value></data>
   <data name="Handle screenshots" xml:space="preserve">
     <value>接管截图</value>
   </data>
@@ -39,6 +44,11 @@
   <data name="Images you copy hang on the line too" xml:space="preserve">
     <value>你复制的图片也挂上绳</value>
   </data>
+  <data name="Hang copied text as notes" xml:space="preserve"><value>把复制的文字挂成笔记</value></data>
+  <data name="Hang copied links" xml:space="preserve"><value>挂上复制的链接</value></data>
+  <data name="Notes are saved on this PC in Hangline's Clipboard folder" xml:space="preserve"><value>笔记保存在这台电脑的 Hangline 剪贴板文件夹</value></data>
+  <data name="Links are saved on this PC in Hangline's Clipboard folder" xml:space="preserve"><value>链接保存在这台电脑的 Hangline 剪贴板文件夹</value></data>
+  <data name="Zoom images on hover" xml:space="preserve"><value>悬停时放大图片</value></data>
   <data name="Bring the line down" xml:space="preserve">
     <value>什么时候放绳</value>
   </data>

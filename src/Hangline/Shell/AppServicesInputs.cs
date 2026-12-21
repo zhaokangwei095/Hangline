@@ -45,7 +45,11 @@ public sealed partial class AppServices
 
         Clipboards = new ClipboardWatcher(Sink);
         Clipboards.ImageCopied += path => HangFile(path);
-        Clipboards.IsEnabled = Settings.ClipboardEnabled;
+        Clipboards.TextCopied += path => HangClipboardCard(path);
+        Clipboards.ImagesEnabled = Settings.ClipboardEnabled;
+        Clipboards.TextEnabled = Settings.ClipboardTextEnabled;
+        Clipboards.LinksEnabled = Settings.ClipboardLinksEnabled;
+        Clipboards.IsEnabled = Settings.ClipboardEnabled || Settings.ClipboardTextEnabled || Settings.ClipboardLinksEnabled;
 
         Watchers = new WatchManager(this);
     }
@@ -76,6 +80,15 @@ public sealed partial class AppServices
     }
 
     public void OnWatchedFolderChanged() => OnUi(() => Model.Prune());
+
+    public PeggedItem? HangClipboardCard(string path)
+    {
+        PeggedItem? item = Model.HangContent(path, quietly: Settings.QuietHang);
+        if (item is null) return null;
+        LineWindow?.Peek();
+        Tray.RebuildMenu();
+        return item;
+    }
 
     public PeggedItem? HangFile(string path, RectD? captured = null)
     {
@@ -237,6 +250,7 @@ public sealed partial class AppServices
         window.RevealOnEdge = !Settings.RevealOnEdgeOff;
         window.RevealOnPeek = Settings.RevealOnNewHang;
         window.ShowOverFullScreen = Settings.ShowOverFullScreen;
+        window.ZoomOnHover = Settings.ZoomOnHover;
     }
 
     public void SetLineSizeCore(string size)

@@ -26,8 +26,8 @@ public sealed class CardView : FrameworkElement
     public double RopeY { get; set; }
 
     public double EdgeFade { get; set; } = 1;
-    public bool InInbox { get; set; } = true;
     public bool Copied { get; set; }
+    public bool Selected { get; set; }
 
     public CardView(PeggedItem item)
     {
@@ -85,10 +85,28 @@ public sealed class CardView : FrameworkElement
             dc.DrawImage(image, photo);
             dc.Pop();
         }
+        else
+        {
+            DrawTextCard(dc, photo);
+        }
         Badges.StrokePhoto(dc, photo);
+        if (Selected)
+        {
+            var selectedPen = new Pen(new SolidColorBrush(Color.FromRgb(49, 111, 220)), 2.5);
+            selectedPen.Freeze();
+            dc.DrawRoundedRectangle(null, selectedPen, GlassFrame.Inflated(card, -1.5), Layout.FrameRadius - 1, Layout.FrameRadius - 1);
+        }
 
         if (Item.IsRecording)
             Badges.DrawPlay(dc, new Point(card.X + card.Width / 2, card.Y + card.Height / 2), 1);
+        if (Item.IsPinned)
+        {
+            var pin = new Point(card.Right - 10, card.Top + 10);
+            dc.DrawEllipse(Brushes.White, null, pin, 8, 8);
+            dc.DrawRoundedRectangle(Brushes.DimGray, null, new Rect(pin.X - 2, pin.Y - 5, 4, 7), 1, 1);
+            dc.DrawRectangle(Brushes.DimGray, null, new Rect(pin.X - 4, pin.Y, 8, 2));
+            dc.DrawRectangle(Brushes.DimGray, null, new Rect(pin.X - 0.6, pin.Y + 2, 1.2, 3));
+        }
 
         // The corner badge fades and pops in over its own clock — the progress
         // lives in the controller so the frame loop knows to keep going.
@@ -98,12 +116,30 @@ public sealed class CardView : FrameworkElement
             var center = new Point(card.X + 3 + Badges.CrossDiameter / 2, card.Y + 3 + Badges.CrossDiameter / 2);
             double s = 0.6 + 0.4 * badge;
             dc.PushTransform(new ScaleTransform(s, s, center.X, center.Y));
-            if (InInbox) Badges.DrawCross(dc, center, badge);
-            else Badges.DrawEyeSlash(dc, center, badge);
+            Badges.DrawCross(dc, center, badge);
             dc.Pop();
         }
 
         dc.Pop();
+    }
+
+    private void DrawTextCard(DrawingContext dc, Rect photo)
+    {
+        string? content = Item.IsLinkCard ? Item.LinkTarget : Item.TextContent;
+        if (string.IsNullOrWhiteSpace(content)) return;
+        string display = Item.IsLinkCard ? content : content.Trim();
+        if (display.Length > 500) display = display[..500] + "…";
+        var typeface = new Typeface(new FontFamily("Microsoft YaHei UI, Segoe UI"), FontStyles.Normal,
+            FontWeights.Normal, FontStretches.Normal);
+        double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var formatted = new FormattedText(display, System.Globalization.CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight, typeface, 11, new SolidColorBrush(Color.FromRgb(44, 48, 56)), dip)
+        {
+            MaxTextWidth = Math.Max(10, photo.Width - 14),
+            MaxTextHeight = Math.Max(10, photo.Height - 14),
+            Trimming = TextTrimming.CharacterEllipsis,
+        };
+        dc.DrawText(formatted, new Point(photo.X + 7, photo.Y + 7));
     }
 
     /// Set by the surface, which owns the size tier.

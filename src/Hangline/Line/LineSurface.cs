@@ -67,6 +67,19 @@ public sealed class LineSurface : Canvas
         return map;
     }
 
+    /// A card's clickable area in screen coordinates.
+    public Guid? CardAt(double x, double y)
+    {
+        if (_model.PressedId is not null || _model.DraggingId is not null) return null;
+        foreach ((Guid id, CardView view) in _views)
+        {
+            if (_model.Find(id) is not { IsFalling: false, IsFlying: false }) continue;
+            Rect hit = view.HitRect(_model.Size);
+            if (x >= hit.Left && x < hit.Right && y - _shift.Y >= hit.Top && y - _shift.Y < hit.Bottom) return id;
+        }
+        return null;
+    }
+
     public Rect? CardRect(Guid id) => _views.TryGetValue(id, out var v) ? v.HitRect(_model.Size) : null;
 
     public void ApplyMotions()
@@ -93,11 +106,7 @@ public sealed class LineSurface : Canvas
             live.Add(item.Id);
             if (!_views.TryGetValue(item.Id, out CardView? view))
             {
-                view = new CardView(item)
-                {
-                    LineSize = _model.Size,
-                    InInbox = _model.IsInInbox(item.Id),
-                };
+                view = new CardView(item) { LineSize = _model.Size };
                 WireHover(view, item.Id);
                 CardCreated?.Invoke(view, item);
                 _views[item.Id] = view;
@@ -105,6 +114,7 @@ public sealed class LineSurface : Canvas
                 _motion.Arrive(item.Id);
             }
             view.LineSize = _model.Size;
+            view.Selected = _model.IsSelected(item.Id);
         }
 
         foreach (Guid id in _views.Keys.ToList())

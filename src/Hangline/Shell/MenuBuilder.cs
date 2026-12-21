@@ -35,6 +35,8 @@ public static class MenuBuilder
         Add(menu.Items, T("Take everything down"),
             enabled: app.Line is not null && app.Line.LiveCount > 0,
             onClick: () => app.Line?.TakeEverythingDown());
+        if (app.Model.CanRestoreTakenDown)
+            Add(menu.Items, T("Undo take down"), onClick: app.RestoreTakenDown);
 
         Check(menu.Items, T("Handle screenshots"), s.InboxEnabled,
             T("Screenshots hang instantly and skip the Desktop"),
@@ -43,6 +45,12 @@ public static class MenuBuilder
         Check(menu.Items, T("Hang copied images"), s.ClipboardEnabled,
             T("Images you copy hang on the line too"),
             on => app.SetClipboardEnabled(on));
+        Check(menu.Items, T("Hang copied text as notes"), s.ClipboardTextEnabled,
+            T("Notes are saved on this PC in Hangline's Clipboard folder"),
+            on => app.SetClipboardTextEnabled(on));
+        Check(menu.Items, T("Hang copied links"), s.ClipboardLinksEnabled,
+            T("Links are saved on this PC in Hangline's Clipboard folder"),
+            on => app.SetClipboardLinksEnabled(on));
 
         // These three are independent switches, not a choice: the original
         // shows them as three checkmarks too. Radio buttons here would lie.

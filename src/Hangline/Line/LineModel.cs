@@ -1,4 +1,5 @@
 using Hangline.Core;
+using Hangline.Shell;
 
 namespace Hangline.Line;
 
@@ -10,9 +11,44 @@ namespace Hangline.Line;
 /// </summary>
 public sealed class LineModel
 {
-    private readonly List<PeggedItem> _items = [];
+    private const int MaxUndoSteps = 20;
+    private readonly record struct TakenDown(string Path, double Order, bool IsPinned);
 
-    public IReadOnlyList<PeggedItem> Items => _items;
+    private readonly List<PeggedItem> _items = [];
+    private readonly SelectionRules _selection = new();
+    private readonly List<List<TakenDown>> _undo = [];
+    private List<PeggedItem>? _onLine;
+    private double _nextOrder;
+
+    // Held cards stay in the model's order, but not in the painted or hit-tested line.
+    public IReadOnlyList<PeggedItem> Items => _onLine ??= _items.Where(i => !i.IsHeld).ToList();
+
+    public IReadOnlyList<PeggedItem> HeldItems => _items.Where(i => i.IsHeld).ToList();
+
+    public bool CanRestoreTakenDown => _undo.Count > 0;
+
+    public bool IsSelected(Guid id) => _selection.Contains(id);
+
+    public void ToggleSelection(Guid id)
+    {
+        PeggedItem? item = Find(id);
+        if (item is null || item.IsFalling || item.IsFlying) return;
+        _selection.Toggle(id);
+        Changed?.Invoke();
+    }
+
+    public void ClearSelection()
+    {
+        if (_selection.Clear()) Changed?.Invoke();
+    }
+
+    public IReadOnlyList<PeggedItem> ItemsFor(Guid anchor)
+    {
+        var liveIds = Items.Where(i => !i.IsFalling && !i.IsFlying)
+            .Select(i => i.Id).ToList();
+        var ids = _selection.ItemsFor(anchor, liveIds).ToHashSet();
+        return Items.Where(i => ids.Contains(i.Id)).ToList();
+    }
 
     public LineSize Size { get; set; } = LineSize.Medium;
     public int? KeepOnLine { get; set; }
@@ -29,7 +65,7 @@ public sealed class LineModel
 
     /// More photos than fit across the screen, so there is somewhere to scroll
     /// to and the gaps between cards take the pointer as well.
-    public bool Overflows => LineRules.ScrollBandTakesPointer(_items.Count, Visible, KeepOnLine);
+    public bool Overflows => LineRules.ScrollBandTakesPointer(Items.Count, Visible, KeepOnLine);
 
     public bool Revealed { get; set; }
     public bool SoundOn { get; set; } = true;
@@ -45,6 +81,9 @@ public sealed class LineModel
     /// A card is about to fall; the overlay draws it across the whole screen.
     public event Action<PeggedItem>? Falling;
 
+    /// A preview opens when IsHeld is true, and closes when it becomes false.
+    public event Action<PeggedItem>? HeldChanged;
+
     public Action<string, double>? PlaySound { get; set; }
 
     /// Run something some seconds later, on the UI thread.
@@ -56,11 +95,53 @@ public sealed class LineModel
     /// Returns false if the file could not be moved to the Recycle Bin.
     public Func<string, bool> Recycle { get; set; } = _ => false;
 
-    public int LiveCount => LineRules.LiveCount(_items);
+    public int LiveCount => LineRules.LiveCount(Items);
 
-    public PeggedItem? Find(Guid id) => _items.FirstOrDefault(i => i.Id == id);
+    public PeggedItem? Find(Guid id) => _items.FirstOrDefault(i => i.Id == id && !i.IsHeld);
 
     public PeggedItem? FindByPath(string path) => _items.FirstOrDefault(i => FileKind.SamePath(i.Path, path));
+
+    public bool SetPinned(Guid id, bool pinned)
+    {
+        if (Find(id) is not { IsFalling: false, IsFlying: false } item || item.IsPinned == pinned)
+            return false;
+        item.IsPinned = pinned;
+        Changed?.Invoke();
+        return true;
+    }
+
+    public bool Hold(Guid id)
+    {
+        if (Find(id) is not { IsFalling: false, IsFlying: false } item) return false;
+        item.IsHeld = true;
+        _selection.Remove(id);
+        RelayoutAfterHold(item);
+        return true;
+    }
+
+    public bool ReleaseHold(Guid id)
+    {
+        PeggedItem? item = _items.Find(i => i.Id == id && i.IsHeld);
+        if (item is null) return false;
+        bool exists = Exists(item.Path);
+        EndHold(item, exists);
+        return exists;
+    }
+
+    private void EndHold(PeggedItem item, bool keepOnLine)
+    {
+        item.IsHeld = false;
+        if (!keepOnLine) _items.Remove(item);
+        RelayoutAfterHold(item);
+    }
+
+    private void RelayoutAfterHold(PeggedItem item)
+    {
+        _onLine = null;
+        Scroll = LineRules.ClampScroll(Scroll, Items.Count, Visible, Layout.Spacing(Size));
+        Changed?.Invoke();
+        HeldChanged?.Invoke(item);
+    }
 
     public bool IsInInbox(Guid id)
     {
@@ -79,26 +160,29 @@ public sealed class LineModel
         var item = new PeggedItem
         {
             Path = path,
+            LineOrder = _nextOrder++,
             IsFlying = flying && captured is not null,
             CaptureRect = captured,
         };
         if (!Read(item)) return null;
 
         _items.Add(item);
+        _onLine = null;
         Scroll = 0;
 
-        // A full line lets the oldest photo fall off the far end. Only one: a
-        // line hung on a wider screen keeps its length here instead of losing
-        // several photos to a single capture.
-        if (LineRules.IsFull(_items, MaxItems) && LineRules.OldestLive(_items) is { } oldest)
-        {
+        // Let at most one old card go. If all the old cards are pinned or held,
+        // keep the new arrival rather than immediately evicting it.
+        foreach (PeggedItem oldest in CardLifecycleRules.CapacityEvictions(_items, MaxItems, 1, item.Id))
             LetGo(oldest.Id);
-        }
 
         if (!quietly) PlaySound?.Invoke("Tink", 0.35);
         Changed?.Invoke();
         return item;
     }
+
+    /// Add a clipboard note or link. The file is already written to the private
+    /// clipboard folder, so this only attaches a card to it.
+    public PeggedItem? HangContent(string path, bool quietly = false) => Hang(path, quietly: quietly);
 
     /// The capture has reached the line: the real card takes over.
     public void Land(Guid id)
@@ -107,79 +191,111 @@ public sealed class LineModel
         Changed?.Invoke();
     }
 
-    /// Take a card off the line, leaving its file alone.
+    /// Take a card off the line, leaving its file alone. Not undoable by itself.
     public void Drop(Guid id, bool quietly = false)
     {
         if (Find(id) is not { IsFalling: false } item) return;
 
         Falling?.Invoke(item);
         item.IsFalling = true;
+        _selection.Remove(id);
         Changed?.Invoke();
         if (!quietly) PlaySound?.Invoke("Pop", 0.25);
 
-        // The card is drawn by the fall for a moment, then it is gone.
-        Delay?.Invoke(0.6, () =>
+        // Only this instance may be cleaned up; undo can restore the same path
+        // before the animation finishes, with a new card ID.
+        After(0.6, () =>
         {
-            _items.RemoveAll(i => i.Id == id);
+            if (!_items.Remove(item)) return;
+            _onLine = null;
             Changed?.Invoke();
         });
     }
 
-    /// The oldest photo falling off a full line. Like the cross, a file in
-    /// Hangline's folder goes to the Recycle Bin, or nothing would ever take it
-    /// out of that folder. Elsewhere it only leaves the line.
-    public void LetGo(Guid id)
+    /// Automatic capacity eviction retains the existing Inbox recycling policy.
+    public void LetGo(Guid id) => RemoveLoose(id, quietly: true);
+
+    private void RemoveLoose(Guid id, bool quietly)
     {
-        string? path = PathOf(id);
-        if (IsInInbox(id) && path is not null && Recycle(path))
-        {
-            Drop(id, quietly: true);
-            return;
-        }
-        Drop(id, quietly: true);
+        if (Find(id) is not { } item || !CardLifecycleRules.IsLoose(item)) return;
+        bool recycled = InInbox(item.Path) && Recycle(item.Path);
+        if (recycled && SoundOn && !quietly) PlaySound?.Invoke("Trash", 1);
+        Drop(id, quietly || recycled);
     }
 
-    /// The corner cross and "Take down" both end up here.
-    public void Discard(Guid id, bool quietly = false)
+    /// A manual discard only removes the card, never its underlying file.
+    public void Discard(Guid id, bool quietly = false) => TakeDownManual([id], quietly);
+
+    /// Take a selection down as a single undo step.
+    public void TakeDown(IReadOnlyList<PeggedItem> live) => TakeDownManual(live.Select(i => i.Id), quietly: false);
+
+    private void TakeDownManual(IEnumerable<Guid> ids, bool quietly)
     {
-        if (!IsInInbox(id))
-        {
-            Drop(id, quietly);
-            return;
-        }
-        string? path = PathOf(id);
-        if (path is not null && Recycle(path))
-        {
-            if (SoundOn && !quietly) PlaySound?.Invoke("Trash", 1);
-            Drop(id, quietly: true);
-            return;
-        }
-        Drop(id, quietly);
+        var requested = ids.ToHashSet();
+        var cards = Items.Where(i => !i.IsFalling && requested.Contains(i.Id)).ToList();
+        if (cards.Count == 0) return;
+
+        _undo.Add(cards.Select(i => new TakenDown(i.Path, i.LineOrder, i.IsPinned)).ToList());
+        if (_undo.Count > MaxUndoSteps) _undo.RemoveAt(0);
+        // Remove the whole selection now, so undo never races a delayed discard.
+        for (int n = 0; n < cards.Count; n++) Drop(cards[n].Id, quietly || n > 0);
     }
 
-    /// One after another, and only the first makes a sound.
-    public void TakeDown(IReadOnlyList<PeggedItem> live)
+    /// Restore the last manual action without moving, deleting, or evicting files.
+    public int RestoreTakenDown()
     {
-        for (int n = 0; n < live.Count; n++)
+        if (!CanRestoreTakenDown) return 0;
+        List<TakenDown> step = _undo[^1];
+        _undo.RemoveAt(_undo.Count - 1);
+
+        int restored = 0;
+        foreach (TakenDown saved in step)
         {
-            PeggedItem item = live[n];
-            bool quiet = n > 0;
-            double at = 0.06 * n;
-            Delay?.Invoke(at, () => Discard(item.Id, quietly: quiet));
+            if (!Exists(saved.Path) || LineRules.AlreadyHung(_items, saved.Path)) continue;
+            var item = new PeggedItem { Path = saved.Path, LineOrder = saved.Order, IsPinned = saved.IsPinned };
+            if (!Read(item)) continue;
+
+            // Replace the old slot if its fall is still running.
+            int index = _items.FindIndex(other => other.LineOrder >= saved.Order);
+            if (index < 0) _items.Add(item);
+            else if (_items[index].LineOrder == saved.Order) _items[index] = item;
+            else _items.Insert(index, item);
+            restored++;
         }
+        _onLine = null;
+        Changed?.Invoke();
+        return restored;
     }
 
-    public void TakeEverythingDown() => TakeDown(_items.Where(i => !i.IsFalling).ToList());
+    public void TakeEverythingDown() => TakeDownLoose(Items);
 
     public void TakeDownNeighbours(Guid id, bool toTheLeft) =>
-        TakeDown(LineRules.Neighbours(_items, id, toTheLeft));
+        TakeDownLoose(LineRules.Neighbours(Items, id, toTheLeft));
+
+    private void TakeDownLoose(IReadOnlyList<PeggedItem> source)
+    {
+        var loose = source.Where(CardLifecycleRules.IsLoose).ToList();
+        for (int n = 0; n < loose.Count; n++)
+        {
+            Guid id = loose[n].Id;
+            bool quiet = n > 0;
+            After(0.06 * n, () => RemoveLoose(id, quietly: quiet));
+        }
+    }
+
+    private void After(double seconds, Action action)
+    {
+        if (Delay is { } delay) delay(seconds, action);
+        else action();
+    }
 
     /// Photos whose file was deleted or moved away fall off by themselves.
     public void Prune()
     {
         foreach (PeggedItem item in LineRules.MissingFiles(_items, Exists))
         {
-            Drop(item.Id, quietly: true);
+            if (item.IsHeld) EndHold(item, keepOnLine: false);
+            else Drop(item.Id, quietly: true);
         }
     }
 
@@ -187,14 +303,14 @@ public sealed class LineModel
     /// full line.
     public void TrimOverCapacity()
     {
-        foreach (PeggedItem item in LineRules.OverCapacity(_items, MaxItems)) LetGo(item.Id);
+        foreach (PeggedItem item in CardLifecycleRules.CapacityEvictions(_items, MaxItems, int.MaxValue)) LetGo(item.Id);
         Scroll = 0;
         Changed?.Invoke();
     }
 
     public void ScrollBy(double delta)
     {
-        double next = LineRules.ClampScroll(Scroll + delta, _items.Count, Visible, Layout.Spacing(Size));
+        double next = LineRules.ClampScroll(Scroll + delta, Items.Count, Visible, Layout.Spacing(Size));
         if (Math.Abs(next - Scroll) < 0.01) return;
         Scroll = next;
         Changed?.Invoke();
@@ -203,17 +319,24 @@ public sealed class LineModel
     /// Everything comes back as it was. This runs before the line knows its
     /// screen, so capacity must not be applied: photos would fall off a wide
     /// screen's line at every launch.
-    public void Restore(IEnumerable<string> paths)
+    public void Restore(IEnumerable<string> paths, IEnumerable<string>? pinnedPaths = null)
     {
+        var pins = (pinnedPaths ?? []).Select(FileKind.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (string path in LineRules.RestorablePaths(paths.ToList(), Exists))
         {
-            var item = new PeggedItem { Path = path };
+            if (LineRules.AlreadyHung(_items, path)) continue;
+            var item = new PeggedItem { Path = path, LineOrder = _nextOrder++, IsPinned = pins.Contains(FileKind.Normalize(path)) };
             if (Read(item)) _items.Add(item);
         }
+        _onLine = null;
         Changed?.Invoke();
     }
 
+    // The preview is session-local; held cards come back on the line next time.
     public IReadOnlyList<string> PathsToSave() => LineRules.PathsToSave(_items);
+
+    public IReadOnlyList<string> PinnedPathsToSave() =>
+        _items.Where(i => i.IsPinned && !i.IsFalling).Select(i => i.Path).ToList();
 
     /// After a change of size, every photo is redrawn sharp at the new one.
     public void ReloadThumbnails()
@@ -247,22 +370,55 @@ public sealed class LineModel
         });
     }
 
-    public IReadOnlyList<PeggedItem> Live() => _items.Where(i => !i.IsFalling).ToList();
+    public IReadOnlyList<PeggedItem> Live() => Items.Where(i => !i.IsFalling).ToList();
 
-    public bool NeighboursLeft(Guid id) => LineRules.Neighbours(_items, id, toTheLeft: true).Count > 0;
+    public bool NeighboursLeft(Guid id) => LineRules.Neighbours(Items, id, toTheLeft: true).Any(CardLifecycleRules.IsLoose);
 
-    public bool NeighboursRight(Guid id) => LineRules.Neighbours(_items, id, toTheLeft: false).Count > 0;
-
-    private string? PathOf(Guid id) => Find(id)?.Path;
+    public bool NeighboursRight(Guid id) => LineRules.Neighbours(Items, id, toTheLeft: false).Any(CardLifecycleRules.IsLoose);
 
     /// Decode a card's image and take its size from the same object, so layout
     /// and pixels cannot disagree.
     private bool Read(PeggedItem item)
     {
+        if (item.IsTextCard)
+        {
+            try
+            {
+                item.TextContent = File.ReadAllText(item.Path);
+                item.NaturalSize = new SizeD(140, 100);
+                item.Thumb = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"note failed {Path.GetFileName(item.Path)}: {ex.Message}");
+                return false;
+            }
+        }
+        if (item.IsLinkCard)
+        {
+            try
+            {
+                item.LinkTarget = File.ReadLines(item.Path).FirstOrDefault(line => line.StartsWith("URL=", StringComparison.OrdinalIgnoreCase))?[4..];
+                if (string.IsNullOrWhiteSpace(item.LinkTarget)) return false;
+                item.TextContent = item.LinkTarget;
+                item.NaturalSize = new SizeD(140, 100);
+                item.Thumb = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"link failed {Path.GetFileName(item.Path)}: {ex.Message}");
+                return false;
+            }
+        }
+
         ThumbLoader.Decoded? decoded = ThumbLoader.Load(item.Path, Size);
         if (decoded is null) return false;
         item.Thumb = decoded.Value.Image;
         item.NaturalSize = decoded.Value.Size;
+        item.TextContent = null;
+        item.LinkTarget = null;
         return true;
     }
 }

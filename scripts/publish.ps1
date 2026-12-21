@@ -37,6 +37,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error "publish failed ($LASTEXITCODE)"; exit $L
 
 $exe = Join-Path $out 'Hangline.exe'
 if (-not (Test-Path $exe)) { Write-Error "no exe at $exe"; exit 1 }
+Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.txt') $out -ErrorAction Stop
 
 $files = Get-ChildItem $out -File
 $size = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)

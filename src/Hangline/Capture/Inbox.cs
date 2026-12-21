@@ -14,9 +14,13 @@ public static class Inbox
 
     public static string Folder { get; } = Path.Combine(Root, "Screenshots");
 
+    public static string ClipboardFolder { get; } = Path.Combine(Root, "Clipboard");
+
     public static void Ensure() => Directory.CreateDirectory(Folder);
 
-    public static bool IsInInbox(string path) => FileKind.IsInside(path, Folder);
+    public static void EnsureClipboard() => Directory.CreateDirectory(ClipboardFolder);
+
+    public static bool IsInInbox(string path) => FileKind.IsInside(path, Folder) || FileKind.IsInside(path, ClipboardFolder);
 
     /// The name shown in the menu and the folder tip.
     public static string DisplayName => "Hangline";

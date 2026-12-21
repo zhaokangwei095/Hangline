@@ -65,8 +65,9 @@ public sealed partial class AppServices
 
         // What was hanging when Hangline last quit comes back, before the line
         // knows its screen, so nothing falls off at launch.
-        Model.Restore(Settings.Pegged);
+        Model.Restore(Settings.Pegged, Settings.PinnedPegged);
         Model.Changed += QueueSave;
+        Model.HeldChanged += OnHeldChanged;
 
         var window = new LineWindow(Model) { Owner = null };
         LineWindow = window;
@@ -80,6 +81,29 @@ public sealed partial class AppServices
     private DispatcherTimer? _saveTimer;
 
     private SettingsWindow? _settings;
+    private readonly Dictionary<Guid, Overlay.HeldCardWindow> _held = new();
+
+    private void OnHeldChanged(PeggedItem item)
+    {
+        if (!item.IsHeld)
+        {
+            if (_held.Remove(item.Id, out var previous)) previous.Close();
+            return;
+        }
+
+        var preview = new Overlay.HeldCardWindow(item);
+        _held.Add(item.Id, preview);
+        preview.Closed += (_, _) =>
+        {
+            if (_held.Remove(item.Id)) Model.ReleaseHold(item.Id);
+        };
+        preview.Show();
+    }
+
+    public void RestoreTakenDown()
+    {
+        if (Model.RestoreTakenDown() > 0) LineWindow?.Peek();
+    }
 
     private void QueueSave()
     {
@@ -93,17 +117,23 @@ public sealed partial class AppServices
     private void OnSaveTick(object? sender, EventArgs e)
     {
         if (sender is DispatcherTimer timer) timer.Stop();
+        SaveLineState();
+    }
+
+    private void SaveLineState()
+    {
         Settings.Pegged = Model.PathsToSave().ToList();
+        Settings.PinnedPegged = Model.PinnedPathsToSave().ToList();
         Save();
     }
 
     public void Shutdown()
     {
-        // The strip window hides itself whenever the line is tucked away, so
-        // visibility says nothing about whether photos are hanging; quitting
-        // right after a hang used to lose it.
-        Settings.Pegged = Model.PathsToSave().ToList();
-        Save();
+        // Quitting immediately after a hang still saves it and held cards
+        // return to the line when the app next starts.
+        _saveTimer?.Stop();
+        Model.HeldChanged -= OnHeldChanged;
+        SaveLineState();
         (Watchers as IDisposable)?.Dispose();
         Clipboards.Dispose();
         Keys.Dispose();

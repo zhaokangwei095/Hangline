@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Hangline.Core;
 using Hangline.Input;
 using Hangline.Interop;
@@ -36,7 +37,9 @@ public sealed class LineWindow : Window, ILineHost
     private readonly StopwatchTimer _frames = new();
     private readonly FlightDirector _flights = new();
     private readonly DispatcherTimer _breeze = new();
+    private readonly HoverZoomDwell _zoomDwell = new();
 
+    private HoverZoomOverlay? _zoomOverlay;
     private IntPtr _hwnd;
     private MonitorInfo _monitor;
     private double _scale = 1;
@@ -44,6 +47,8 @@ public sealed class LineWindow : Window, ILineHost
     private double _lastTrace;
 
     private Passthrough? _passthrough;
+    private bool _menuOpen;
+    private bool _zoomOnHover;
 
     private static readonly bool HitTrace = Environment.GetEnvironmentVariable("HANGLINE_HIT") == "1";
 
@@ -86,7 +91,11 @@ public sealed class LineWindow : Window, ILineHost
         };
 
         _surface.NeedsFrames += StartFrames;
-        _surface.CardCreated += (view, item) => _ = new CardGestures(view, this);
+        _surface.CardCreated += (view, item) =>
+        {
+            _ = new CardGestures(view, this);
+            view.PreviewMouseDown += (_, _) => CancelZoom();
+        };
         // A card marks its own wheel events handled, so what reaches the window
         // came from a gap.
         MouseWheel += OnGapWheel;
@@ -105,7 +114,26 @@ public sealed class LineWindow : Window, ILineHost
     }
 
     /// Set while a context menu is up, so the line does not slide away under it.
-    public bool MenuOpen { get; set; }
+    public bool MenuOpen
+    {
+        get => _menuOpen;
+        set
+        {
+            _menuOpen = value;
+            if (value) CancelZoom();
+        }
+    }
+
+    /// Optional image preview after the pointer rests on a card.
+    public bool ZoomOnHover
+    {
+        get => _zoomOnHover;
+        set
+        {
+            _zoomOnHover = value;
+            if (!value) CancelZoom();
+        }
+    }
 
     public bool RevealOnEdge { get => _reveal.RevealOnEdge; set => _reveal.RevealOnEdge = value; }
     public bool RevealOnPeek { get => _reveal.RevealOnPeek; set => _reveal.RevealOnPeek = value; }
@@ -255,6 +283,7 @@ public sealed class LineWindow : Window, ILineHost
     private void Place(MonitorInfo monitor)
     {
         if (monitor.Handle == IntPtr.Zero) return;
+        if (_monitor.Handle != monitor.Handle) CancelZoom();
         _monitor = monitor;
         _scale = monitor.Scale;
 
@@ -360,6 +389,7 @@ public sealed class LineWindow : Window, ILineHost
         {
             // The pointer is usually long gone by the time the line tucks up,
             // and no MouseLeave arrives for a window that hides itself.
+            CancelZoom();
             _motion.ClearHovers();
             _motion.Retract();
             StartFrames();
@@ -393,12 +423,15 @@ public sealed class LineWindow : Window, ILineHost
         if (!_model.Revealed)
         {
             _passthrough?.ForceThrough();
+            CancelZoom();
             return;
         }
 
         // While the line is moving there is nothing reliable to click, and
         // flipping the window style every frame would flicker.
         bool settled = !_motion.RevealActive && !_motion.Retracting;
+        if (settled) UpdateHoverZoom(cursorPhysical);
+        else CancelZoom();
 
         var rects = settled ? _surface.CardRects() : EmptyRects;
 
@@ -413,6 +446,42 @@ public sealed class LineWindow : Window, ILineHost
         _passthrough?.Apply(rects, cursorPhysical, _scale,
                            new Pt(window.Left, window.Top), forced: !settled,
                            scrollBand: _model.Overflows ? Band(rects) : null);
+    }
+
+    private void UpdateHoverZoom(Pt cursorPhysical)
+    {
+        if (!ZoomOnHover || MenuOpen || _model.PressedId is not null || _model.DraggingId is not null || ButtonPressed())
+        {
+            CancelZoom();
+            return;
+        }
+
+        Guid? id = _surface.CardAt((cursorPhysical.X - _monitor.Bounds.X) / _scale,
+                                  (cursorPhysical.Y - _monitor.Bounds.Y) / _scale);
+        if (id is not { } cardId || _model.Find(cardId) is not { IsFalling: false, IsFlying: false } item ||
+            !Hangline.Core.FileKind.IsImage(item.Path) || item.Thumb is not BitmapSource thumbnail)
+        {
+            CancelZoom();
+            return;
+        }
+
+        if (!_zoomDwell.Update(cardId, _poller.Now))
+        {
+            _zoomOverlay?.Dispose();
+            _zoomOverlay = null;
+            return;
+        }
+
+        if (_zoomOverlay is not null) return;
+        double lineBottom = _monitor.Bounds.Y + Layout.PanelHeight(_model.Size) * _scale;
+        _zoomOverlay = HoverZoomOverlay.Show(item.Path, thumbnail, _monitor, lineBottom);
+    }
+
+    private void CancelZoom()
+    {
+        _zoomDwell.Reset();
+        _zoomOverlay?.Dispose();
+        _zoomOverlay = null;
     }
 
     private static readonly Dictionary<Guid, Rect> EmptyRects = [];
@@ -469,6 +538,7 @@ public sealed class LineWindow : Window, ILineHost
 
     protected override void OnClosed(EventArgs e)
     {
+        CancelZoom();
         _poller.Stop();
         _frames.Stop();
         _flights.Dispose();

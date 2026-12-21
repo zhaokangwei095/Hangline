@@ -40,9 +40,38 @@ public sealed partial class AppServices
     public void SetClipboardEnabled(bool on)
     {
         Settings.ClipboardEnabled = on;
-        Clipboards.IsEnabled = on;
+        UpdateClipboardWatcher();
         Save();
         Tray.RefreshIcon();
+    }
+
+    public void SetClipboardTextEnabled(bool on)
+    {
+        Settings.ClipboardTextEnabled = on;
+        UpdateClipboardWatcher();
+        Save();
+    }
+
+    public void SetClipboardLinksEnabled(bool on)
+    {
+        Settings.ClipboardLinksEnabled = on;
+        UpdateClipboardWatcher();
+        Save();
+    }
+
+    private void UpdateClipboardWatcher()
+    {
+        Clipboards.ImagesEnabled = Settings.ClipboardEnabled;
+        Clipboards.TextEnabled = Settings.ClipboardTextEnabled;
+        Clipboards.LinksEnabled = Settings.ClipboardLinksEnabled;
+        Clipboards.IsEnabled = Settings.ClipboardEnabled || Settings.ClipboardTextEnabled || Settings.ClipboardLinksEnabled;
+    }
+
+    public void SetZoomOnHover(bool on)
+    {
+        Settings.ZoomOnHover = on;
+        Save();
+        ApplyRevealSettings();
     }
 
     public void SetSounds(bool on)

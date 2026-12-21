@@ -76,6 +76,10 @@ public sealed class SettingsWindow : Window
             Check(s.InboxEnabled, _app.SetInboxEnabled)));
         body.Children.Add(Row(T("Hang copied images"), T("Images you copy hang on the line too"),
             Check(s.ClipboardEnabled, _app.SetClipboardEnabled)));
+        body.Children.Add(Row(T("Hang copied text as notes"), T("Notes are saved on this PC in Hangline's Clipboard folder"),
+            Check(s.ClipboardTextEnabled, _app.SetClipboardTextEnabled)));
+        body.Children.Add(Row(T("Hang copied links"), T("Links are saved on this PC in Hangline's Clipboard folder"),
+            Check(s.ClipboardLinksEnabled, _app.SetClipboardLinksEnabled)));
 
         body.Children.Add(Header(T("Bring the line down")));
         body.Children.Add(Row(T("When the pointer rests at the top edge"), null,
@@ -96,6 +100,7 @@ public sealed class SettingsWindow : Window
 
         body.Children.Add(Header(T("The app")));
         body.Children.Add(Row(T("Sounds"), null, Check(!s.SoundOff, _app.SetSounds)));
+        body.Children.Add(Row(T("Zoom images on hover"), null, Check(s.ZoomOnHover, _app.SetZoomOnHover)));
         body.Children.Add(Row(T("Open at login"), null, Check(_app.AutostartIsOn, _app.SetAutostart)));
         body.Children.Add(Row(T("Open screenshots folder"), T("Where Hangline's own captures land"),
             Push(T("Open"), () => _app.OpenInboxFolder())));

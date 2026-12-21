@@ -27,6 +27,11 @@
   <data name="Take everything down" xml:space="preserve">
     <value>Take everything down</value>
   </data>
+  <data name="Undo take down" xml:space="preserve"><value>Undo take down</value></data>
+  <data name="Pin card" xml:space="preserve"><value>Pin card</value></data>
+  <data name="Unpin card" xml:space="preserve"><value>Unpin card</value></data>
+  <data name="Keep on top" xml:space="preserve"><value>Keep on top</value></data>
+  <data name="Return to line" xml:space="preserve"><value>Return to line</value></data>
   <data name="Handle screenshots" xml:space="preserve">
     <value>Handle screenshots</value>
     <comment>Master switch for Hangline's own captures</comment>
@@ -40,6 +45,11 @@
   <data name="Images you copy hang on the line too" xml:space="preserve">
     <value>Images you copy hang on the line too</value>
   </data>
+  <data name="Hang copied text as notes" xml:space="preserve"><value>Hang copied text as notes</value></data>
+  <data name="Hang copied links" xml:space="preserve"><value>Hang copied links</value></data>
+  <data name="Notes are saved on this PC in Hangline's Clipboard folder" xml:space="preserve"><value>Notes are saved on this PC in Hangline's Clipboard folder</value></data>
+  <data name="Links are saved on this PC in Hangline's Clipboard folder" xml:space="preserve"><value>Links are saved on this PC in Hangline's Clipboard folder</value></data>
+  <data name="Zoom images on hover" xml:space="preserve"><value>Zoom images on hover</value></data>
   <data name="Bring the line down" xml:space="preserve">
     <value>Bring the line down</value>
   </data>

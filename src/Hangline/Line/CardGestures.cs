@@ -57,7 +57,9 @@ public sealed class CardGestures
         // event on UIElement, so the tunneling press is filtered by button.
         view.PreviewMouseDown += (_, e) =>
         {
-            if (e.ChangedButton == MouseButton.Middle) Actions.QuickLook(_model, Item);
+            if (e.ChangedButton != MouseButton.Middle) return;
+            if (Item.IsTextCard || Item.IsLinkCard) Actions.Open(Item);
+            else Actions.QuickLook(_model, Item);
         };
         view.MouseWheel += OnWheel;
         view.MouseLeave += (_, _) => { _hold.Stop(); if (_armed) Release(); };
@@ -67,10 +69,25 @@ public sealed class CardGestures
 
     private void OnDown(object sender, MouseButtonEventArgs e)
     {
-        // The corner cross is checked before anything else, so a discard is never
-        // mistaken for a copy.
+        // Shift-click toggles selection without starting a press, hold or drag.
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+        {
+            _model.ToggleSelection(Item.Id);
+            _window.RefreshAfterGesture();
+            e.Handled = true;
+            return;
+        }
+
+        // A plain press on another card clears the old group. Pressing a selected
+        // card preserves it so the group can be dragged; a click clears on release.
+        bool wasSelected = _model.IsSelected(Item.Id);
+        if (!wasSelected) _model.ClearSelection();
+
+        // The corner cross is checked after selection handling, so a normal
+        // press still clears a selection before discarding this card.
         if (HitCross(e))
         {
+            _model.ClearSelection();
             _model.Discard(Item.Id);
             _window.RefreshAfterGesture();
             return;
@@ -87,6 +104,7 @@ public sealed class CardGestures
         if (e.ClickCount == 2)
         {
             Release();
+            _model.ClearSelection();
             Actions.Open(Item);
             return;
         }
@@ -115,13 +133,10 @@ public sealed class CardGestures
         Release();
         if (wasHold || wasDrag) return;
 
-        if (Actions.Copy(Item))
-        {
-            _model.CopiedId = Item.Id;
-            _motion.Nudge(Item.Id, 3);
-            _window.StartMotion();
-            _model.ClearCopiedFlag();
-        }
+        // A click on a selected card is a plain click, not a group action.
+        // Clear first, then resolve the anchor so only it is copied.
+        if (_model.IsSelected(Item.Id)) _model.ClearSelection();
+        Copy(_model.ItemsFor(Item.Id));
     }
 
     private void Release()
@@ -147,8 +162,8 @@ public sealed class CardGestures
     /// Afterwards the line simply notices what is no longer where it was.
     private void DragOut()
     {
-        var data = new DataObject();
-        data.SetData(DataFormats.FileDrop, new[] { Item.Path });
+        var items = _model.ItemsFor(Item.Id);
+        DataObject data = Actions.DragData(items);
         _model.DraggingId = Item.Id;
         _view.InvalidateVisual();
 
@@ -189,15 +204,28 @@ public sealed class CardGestures
 
     private void ShowMenu()
     {
+        if (!_model.IsSelected(Item.Id)) _model.ClearSelection();
+        IReadOnlyList<PeggedItem> items = _model.ItemsFor(Item.Id);
+        if (items.Count > 1)
+        {
+            ShowSelectionMenu(items);
+            return;
+        }
+
         var menu = new ContextMenu { PlacementTarget = _view, Placement = PlacementMode.Bottom };
         string T(string s) => Shell.Localization.T(s);
 
-        Add(menu, T("Copy"), () => { if (Actions.Copy(Item)) { _model.CopiedId = Item.Id; _model.ClearCopiedFlag(); } });
+        Add(menu, T("Copy"), () => Copy(items));
         Add(menu, T("Open"), () => Actions.Open(Item));
-        Add(menu, T("Quick Look"), () => Actions.QuickLook(_model, Item));
-        Add(menu, T("Markup"), OnLongPress);
-        
+        if (!Item.IsTextCard && !Item.IsLinkCard)
+        {
+            Add(menu, T("Quick Look"), () => Actions.QuickLook(_model, Item));
+            Add(menu, T("Markup"), OnLongPress);
+        }
+
         Add(menu, T("Show in folder"), () => Actions.Reveal(Item));
+        Add(menu, T(Item.IsPinned ? "Unpin card" : "Pin card"), () => _model.SetPinned(Item.Id, !Item.IsPinned));
+        Add(menu, T("Keep on top"), () => { _model.Hold(Item.Id); _window.RefreshAfterGesture(); });
 
         if (_model.IsInInbox(Item.Id))
             Add(menu, T("Save to Desktop"), () =>
@@ -208,7 +236,7 @@ public sealed class CardGestures
 
         menu.Items.Add(new Separator());
 
-        Add(menu, _model.IsInInbox(Item.Id) ? T("Discard") : T("Take down"), () =>
+        Add(menu, T("Take down"), () =>
         {
             _model.Discard(Item.Id);
             _window.RefreshAfterGesture();
@@ -224,9 +252,44 @@ public sealed class CardGestures
             _window.RefreshAfterGesture();
         }, _model.NeighboursRight(Item.Id));
 
+        OpenMenu(menu);
+    }
+
+    private void ShowSelectionMenu(IReadOnlyList<PeggedItem> items)
+    {
+        var menu = new ContextMenu { PlacementTarget = _view, Placement = PlacementMode.Bottom };
+        string T(string s) => Shell.Localization.T(s);
+
+        Add(menu, T("Copy"), () => Copy(items));
+        menu.Items.Add(new Separator());
+        Add(menu, T("Take down"), () =>
+        {
+            _model.TakeDown(items);
+            _window.RefreshAfterGesture();
+        });
+
+        OpenMenu(menu);
+    }
+
+    private void OpenMenu(ContextMenu menu)
+    {
         _window.MenuOpen = true;
         menu.Closed += (_, _) => { _window.MenuOpen = false; _window.RefreshAfterGesture(); };
         menu.IsOpen = true;
+    }
+
+    private void Copy(IReadOnlyList<PeggedItem> items)
+    {
+        if (!Actions.Copy(items)) return;
+        foreach (PeggedItem item in items) MarkCopied(item);
+    }
+
+    private void MarkCopied(PeggedItem item)
+    {
+        _model.CopiedId = item.Id;
+        _motion.Nudge(item.Id, 3);
+        _window.StartMotion();
+        _model.ClearCopiedFlag();
     }
 
     private static void Add(ContextMenu menu, string text, Action onClick, bool enabled = true)

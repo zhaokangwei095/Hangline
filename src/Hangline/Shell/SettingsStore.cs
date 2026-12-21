@@ -12,6 +12,7 @@ public sealed class Settings
 {
     /// Paths still hanging when Hangline last quit.
     public List<string> Pegged { get; set; } = [];
+    public List<string> PinnedPegged { get; set; } = [];
 
     /// 0 = as many as fit across the screen; otherwise one of 25 / 50 / 100.
     public int KeepOnLine { get; set; }
@@ -27,6 +28,12 @@ public sealed class Settings
     /// Images put on the clipboard are hung too.
     public bool ClipboardEnabled { get; set; }
 
+    /// Plain text copied without a password/private marker is kept as a local note card.
+    public bool ClipboardTextEnabled { get; set; }
+
+    /// A copied HTTP(S) address is kept as a local link card.
+    public bool ClipboardLinksEnabled { get; set; }
+
     /// Up to three extra folders to watch.
     public List<string> ExtraFolders { get; set; } = [];
 
@@ -41,6 +48,8 @@ public sealed class Settings
     public bool RevealOnNewHang { get; set; } = true;
 
     public bool ShowOverFullScreen { get; set; }
+
+    public bool ZoomOnHover { get; set; }
 
     /// No sound when a photo hangs (still sounds when it falls).
     public bool QuietHang { get; set; }
@@ -95,6 +104,8 @@ public sealed class Settings
         ExtraFolders.RemoveAll(string.IsNullOrWhiteSpace);
         if (ExtraFolders.Count > 3) ExtraFolders.RemoveRange(3, ExtraFolders.Count - 3);
         Pegged.RemoveAll(string.IsNullOrWhiteSpace);
+        PinnedPegged ??= [];
+        PinnedPegged.RemoveAll(string.IsNullOrWhiteSpace);
         RegionShortcut = Kept(RegionShortcut);
         FullscreenShortcut = Kept(FullscreenShortcut);
         WindowShortcut = Kept(WindowShortcut);

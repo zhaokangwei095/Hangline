@@ -40,9 +40,15 @@ public sealed class ClipboardWatcher : IDisposable
     private readonly MessageSink _sink;
     private readonly DispatcherTimer _settle;
     private byte[]? _lastBytes;
+    private string? _lastText;
     private bool _watching;
 
     public event Action<string>? ImageCopied;
+    public event Action<string>? TextCopied;
+
+    public bool ImagesEnabled { get; set; }
+    public bool TextEnabled { get; set; }
+    public bool LinksEnabled { get; set; }
 
     public ClipboardWatcher(MessageSink sink)
     {
@@ -107,27 +113,37 @@ public sealed class ClipboardWatcher : IDisposable
 
     private void Read()
     {
+        if (NativeMethods.IsClipboardFormatAvailable(PrivateClipboardFormat) ||
+            NativeMethods.IsClipboardFormatAvailable(SelfClipboardFormat)) return;
+
         bool files = Clipboard.ContainsFileDropList();
         bool text = Clipboard.ContainsText();
         bool hasImage = Clipboard.ContainsImage();
+        ClipboardSource source = ClipboardCard.Source(true, files, hasImage, text);
 
         // Only which formats arrived, never what was on the clipboard.
         Log.Write($"clipboard: files={files} text={text} image={hasImage}");
 
         if (files)
         {
-            HangCopiedFiles();
+            if (ImagesEnabled) HangCopiedFiles();
             return;
         }
 
-        if (!hasImage) return;
+        if (source == ClipboardSource.Text)
+        {
+            HangCopiedText();
+            return;
+        }
+
+        if (source != ClipboardSource.Image || !ImagesEnabled) return;
 
         byte[]? raw = ClipboardDibV5();
-        string source = "DIBV5";
-        if (raw is null) { raw = ClipboardPng(); source = "PNG"; }
-        if (raw is null) { raw = DecodeToPng(); source = "GetImage"; }
+        string sourceFormat = "DIBV5";
+        if (raw is null) { raw = ClipboardPng(); sourceFormat = "PNG"; }
+        if (raw is null) { raw = DecodeToPng(); sourceFormat = "GetImage"; }
         if (raw is null || raw.LongLength == 0) return;
-        Log.Write($"clipboard image: {raw.LongLength} bytes via {source}");
+        Log.Write($"clipboard image: {raw.LongLength} bytes via {sourceFormat}");
 
         // A screenshot tool that hands over a bitmap (WeChat's Alt+A) gives a
         // PNG with a transparent background. Keeping the transparency would
@@ -147,6 +163,32 @@ public sealed class ClipboardWatcher : IDisposable
         ImageCopied?.Invoke(path);
     }
 
+    internal const string SelfCopyFormat = "Hangline.CardCopy";
+    private static readonly uint SelfClipboardFormat = NativeMethods.RegisterClipboardFormat(SelfCopyFormat);
+    private static readonly uint PrivateClipboardFormat =
+        NativeMethods.RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing");
+
+    private void HangCopiedText()
+    {
+        if (!TextEnabled && !LinksEnabled) return;
+
+        string? value = Clipboard.GetText(TextDataFormat.UnicodeText);
+
+        ClipboardCardKind kind = ClipboardCard.KindOf(value, TextEnabled, LinksEnabled);
+        if (kind == ClipboardCardKind.None || value is null || value == _lastText) return;
+        _lastText = value;
+
+        Inbox.EnsureClipboard();
+        string extension = kind == ClipboardCardKind.Link ? ".url" : ".txt";
+        string title = kind == ClipboardCardKind.Link ? "Link" : "Note";
+        string name = $"{title} {DateTime.Now:yyyy-MM-dd HH.mm.ss}{extension}";
+        string path = Naming.UniquePath(Inbox.ClipboardFolder, name);
+        File.WriteAllText(path, kind == ClipboardCardKind.Link
+            ? $"[InternetShortcut]{Environment.NewLine}URL={value.Trim()}{Environment.NewLine}"
+            : value, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        TextCopied?.Invoke(path);
+    }
+
     /// <summary>
     /// Explorer's copy carries the files. The pictures among them hang as they
     /// are; anything else in the list is ignored, and the thumbnail bitmap that
@@ -155,9 +197,9 @@ public sealed class ClipboardWatcher : IDisposable
     private void HangCopiedFiles()
     {
         int hung = 0;
-        foreach (string path in Clipboard.GetFileDropList())
+        foreach (string? path in Clipboard.GetFileDropList())
         {
-            if (!FileKind.IsImage(path) || !File.Exists(path)) continue;
+            if (string.IsNullOrWhiteSpace(path) || !FileKind.IsImage(path) || !File.Exists(path)) continue;
             ImageCopied?.Invoke(path);
             hung++;
         }

@@ -10,6 +10,15 @@ public sealed class PeggedItem
 
     public required string Path { get; init; }
 
+    /// Pinned cards are protected from automatic eviction.
+    public bool IsPinned { get; internal set; }
+
+    /// A separate preview owns the card until it goes back on the line.
+    public bool IsHeld { get; internal set; }
+
+    /// Retained by undo so intervening arrivals and evictions cannot change the order.
+    internal double LineOrder { get; init; }
+
     /// Pixel size of the decoded thumbnail; the render layer needs it for the
     /// aspect-fit, the Core layer needs it for nothing.
     public SizeD NaturalSize { get; set; }
@@ -31,5 +40,14 @@ public sealed class PeggedItem
     /// Where it was captured, in screen-logical coordinates, when known.
     public RectD? CaptureRect { get; set; }
 
+    public string? TextContent { get; set; }
+
+    public string? LinkTarget { get; set; }
+
     public bool IsRecording => FileKind.IsRecording(Path);
+
+    public bool IsLinkCard => Path.EndsWith(".url", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsTextCard => Path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ||
+        Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
 }
